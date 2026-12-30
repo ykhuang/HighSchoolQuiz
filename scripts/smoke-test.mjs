@@ -30,8 +30,8 @@ try {
   assert.equal(cfg.storageMode, 'local-file');
   assert.equal(cfg.persisted, true);
   assert.equal(cfg.adminAuthRequired, true);
-  assert.equal(cfg.stats.totalQuizzes, 86);
-  assert.equal(cfg.stats.activeQuizzes, 38);
+  assert.equal(cfg.stats.totalQuizzes, 87);
+  assert.equal(cfg.stats.activeQuizzes, 39);
   assert.equal(cfg.stats.archivedQuizzes, 48);
   assert.equal(cfg.stats.goals, 1);
   assert.equal(cfg.stats.attempts, 40);
@@ -39,10 +39,10 @@ try {
   // 2. Public quizzes active + archived
   const active = await fetch(`${base}/api/quizzes`).then((r) => r.json());
   const archived = await fetch(`${base}/api/quizzes?archived=1`).then((r) => r.json());
-  assert.equal(active.length, 38);
+  assert.equal(active.length, 39);
   assert.equal(archived.length, 48);
   assert.ok(active.some((q) => q.id === 'exam3-26'));
-  assert.ok(active.some((q) => q.id === 'exam3-36'));
+  assert.ok(active.some((q) => q.id === 'exam3-37'));
 
   // 3. Admin auth check (must reject without password)
   const unauthResp = await fetch(`${base}/api/admin/quizzes`);
@@ -80,7 +80,7 @@ try {
   assert.equal(pubResp.status, 201);
 
   const activeAfterPub = await fetch(`${base}/api/quizzes`).then((r) => r.json());
-  assert.equal(activeAfterPub.length, 39);
+  assert.equal(activeAfterPub.length, 40);
   assert.ok(activeAfterPub.some((q) => q.id === 'exam3-test-smoke'));
 
   // 5. Duplicate ID without overwrite returns 409
@@ -126,7 +126,7 @@ try {
   });
   assert.equal(archResp.status, 200);
   const activeAfterArch = await fetch(`${base}/api/quizzes`).then((r) => r.json());
-  assert.equal(activeAfterArch.length, 38);
+  assert.equal(activeAfterArch.length, 39);
 
   const restoreResp = await fetch(`${base}/api/admin/archive/exam3-test-smoke`, {
     method: 'DELETE',
@@ -134,11 +134,11 @@ try {
   });
   assert.equal(restoreResp.status, 200);
   const activeAfterRestore = await fetch(`${base}/api/quizzes`).then((r) => r.json());
-  assert.equal(activeAfterRestore.length, 39);
+  assert.equal(activeAfterRestore.length, 40);
 
   // 9. Backup export & delete quiz
   const backup = await fetch(`${base}/api/admin/backup`, { headers: adminHeaders }).then((r) => r.json());
-  assert.equal(backup.quizzes.length, 87);
+  assert.equal(backup.quizzes.length, 88);
   assert.equal(backup.attempts.length, 41);
 
   const delResp = await fetch(`${base}/api/admin/quizzes/exam3-test-smoke`, {

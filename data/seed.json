@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "exported_at": "2026-12-30T11:35:00+08:00",
+  "exported_at": "2026-12-30T12:47:00+08:00",
   "quizzes": [
     {
       "id": "exam2-01",
@@ -8133,6 +8133,100 @@
           "a": "more",
           "c": [],
           "e": "what’s more 表示此外。"
+        }
+      ]
+    },
+    {
+      "id": "exam3-37",
+      "course": "三段（第八課）",
+      "title": "每日三段英文練習｜第三十七回",
+      "created_date": "2026-12-30",
+      "scope": "第八課 Elephant Abuse: The Thai Tourism Industry’s Dark Secret｜範圍：strike、obedient、Worse still、take pleasure in、lead to、tame、exhaustion、intelligent、vulnerable、adequate",
+      "questions": [
+        {
+          "q": "A handler should never ______ an elephant with a sharp object.",
+          "a": "strike",
+          "c": [
+            "commit",
+            "highlight",
+            "strike",
+            "demand"
+          ],
+          "e": "strike 表示「擊打」；should 後接原形動詞。"
+        },
+        {
+          "q": "The ______ dog returned immediately when its owner called.",
+          "a": "obedient",
+          "c": [
+            "obedient",
+            "brutal",
+            "permanent",
+            "adequate"
+          ],
+          "e": "obedient 表示「服從的；順從的」。"
+        },
+        {
+          "q": "The shelter’s truck broke down. ______, its emergency phone stopped working.",
+          "a": "Worse still",
+          "c": [
+            "For example",
+            "At first",
+            "In contrast",
+            "Worse still"
+          ],
+          "e": "Worse still 表示「更糟的是」。"
+        },
+        {
+          "q": "Many volunteers ______ seeing injured elephants become healthy again.",
+          "a": "take pleasure in",
+          "c": [
+            "lead to",
+            "take pleasure in",
+            "deal with",
+            "go about"
+          ],
+          "e": "take pleasure in 表示「以做某事為樂」，後接動名詞。"
+        },
+        {
+          "q": "Poor sanitation can ______ the spread of disease among animals.",
+          "a": "lead to",
+          "c": [
+            "take pleasure in",
+            "go about",
+            "lead to",
+            "deal with"
+          ],
+          "e": "lead to 表示「導致；造成」。"
+        },
+        {
+          "q": "The trainer spent years learning how to ______ wild animals.（馴服）",
+          "a": "tame",
+          "c": [],
+          "e": "tame 作動詞表示「馴服」。"
+        },
+        {
+          "q": "The exhausted rescuers could barely stand because of their ______.（筋疲力盡）",
+          "a": "exhaustion",
+          "c": [],
+          "e": "exhaustion 是名詞，表示「筋疲力盡」。"
+        },
+        {
+          "q": "An ______ animal can learn from experience and solve unfamiliar problems.（聰明的）",
+          "a": "intelligent",
+          "c": [],
+          "e": "intelligent 表示「聰明的；有智慧的」。"
+        },
+        {
+          "q": "Young calves are especially ______ when they lose the protection of their mothers.（脆弱的）",
+          "a": "vulnerable",
+          "c": [],
+          "e": "vulnerable 表示「脆弱的；容易受到傷害的」。"
+        },
+        {
+          "q": "The sanctuary must provide ______ food for every elephant in its care.（充足的）",
+          "a": "adequate",
+          "c": [],
+          "e": "adequate 表示「足夠的；充足的」。"
         }
       ]
     }

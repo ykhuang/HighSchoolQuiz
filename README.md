@@ -4,8 +4,8 @@
 
 ## 已整合資料總覽（初始種子 `data/seed.json`）
 
-- **題卷總計：86 份**
-  - 使用中：**38 份**（含原正式站 27 份，以及 2026-12-23～12-29 未上架的 11 份：`exam3-26`～`exam3-36`）
+- **題卷總計：87 份**
+  - 使用中：**39 份**（含原正式站 27 份，以及 2026-12-23～12-30 未上架的 12 份：`exam3-26`～`exam3-37`）
   - 已封存：**48 份**（保留原封存日期）
 - **學習目標：1 筆**（`三段`，目標日期 `2027-01-18`）
 - **歷史作答紀錄：40 筆**（保留學習代號、分數與提交時間）
@@ -56,7 +56,7 @@ npm test
 在 GitHub 建立一個新 Repository（例如 `english-quiz-portal`），接著在此專案目錄執行：
 
 ```bash
-git remote add origin https://github.com/<你的帳號>/<你的Repo名稱>.git
+git remote add origin https://github.com/ykhuang/HighSchoolQuiz.git
 git branch -M main
 git push -u origin main
 ```
@@ -80,4 +80,4 @@ Vercel Serverless 函式本身沒有永久磁碟；為了讓**未來在後台發
 在 Vercel 專案 **Settings → Environment Variables** 新增：
 - `ADMIN_PASSWORD` = 你自訂的後台登入密碼（建議至少 12 字元）
 
-儲存環境變數後點一次 **Redeploy**。首次開啟網站時，系統會自動將 `data/seed.json`（86 份題卷、1 個目標、40 筆作答紀錄）匯入雲端資料庫；之後即可直接透過 `https://<你的網域>/#/admin` 登入發布與管理題卷！
+儲存環境變數後點一次 **Redeploy**。首次開啟網站時，系統會自動將 `data/seed.json`（87 份題卷、1 個目標、40 筆作答紀錄）匯入雲端資料庫；之後即可直接透過 `https://<你的網域>/#/admin` 登入發布與管理題卷！
