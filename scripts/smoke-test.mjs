@@ -10,6 +10,16 @@ process.env.LOCAL_DB_PATH = tmpDb;
 process.env.ADMIN_PASSWORD = 'test-secret-password';
 
 const { default: vercelHandler } = await import('../api/index.js');
+const { resolveRestRedisConfig } = await import('../lib/store.js');
+
+// Verify prefixed Vercel Storage env var detection (e.g. YKHSQ_KV_REST_API_URL)
+process.env.YKHSQ_KV_REST_API_URL = 'https://example.upstash.io';
+process.env.YKHSQ_KV_REST_API_TOKEN = 'dummy-token';
+const detected = resolveRestRedisConfig();
+assert.equal(detected?.urlKey, 'YKHSQ_KV_REST_API_URL');
+assert.equal(detected?.tokenKey, 'YKHSQ_KV_REST_API_TOKEN');
+delete process.env.YKHSQ_KV_REST_API_URL;
+delete process.env.YKHSQ_KV_REST_API_TOKEN;
 
 const server = http.createServer((req, res) => {
   vercelHandler(req, res);
