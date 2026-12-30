@@ -1,0 +1,15 @@
+{
+  "name": "english-quiz-portal",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "description": "英文題卷入口網站（支援本機測試、GitHub 同步 Vercel 部署與線上題卷發布介面）",
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "scripts": {
+    "dev": "node server.js",
+    "start": "node server.js",
+    "test": "node scripts/smoke-test.mjs"
+  }
+}

@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>英文題卷入口</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <main class="wrap">
+    <header class="site-header">
+      <div class="top-nav">
+        <a class="nav-link" href="#/" data-route="home">題卷入口</a>
+        <a class="nav-link" href="#/archive" data-route="archive">封存題庫</a>
+        <a class="nav-link" href="#/admin" data-route="admin">後台管理</a>
+      </div>
+      <span class="tag">ENGLISH QUIZ LIBRARY</span>
+      <h1>英文題卷入口</h1>
+      <p class="subtitle">手機、平板優先｜作答紀錄可跨裝置保存</p>
+    </header>
+    <section id="app" aria-live="polite"></section>
+  </main>
+
+  <footer id="goals" class="goals hidden" aria-label="學習目標倒數"></footer>
+
+  <div id="previewModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="previewTitle">
+    <div class="modal-backdrop" onclick="closePreviewModal()"></div>
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2 id="previewTitle">題卷即時預覽</h2>
+        <button type="button" class="btn-inline secondary" onclick="closePreviewModal()">關閉</button>
+      </div>
+      <div id="previewBody" class="modal-body"></div>
+    </div>
+  </div>
+
+  <script src="/app.js" defer></script>
+</body>
+</html>
