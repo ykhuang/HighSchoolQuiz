@@ -932,6 +932,46 @@ details summary {
   margin-top: 8px;
 }
 
+.stage-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+}
+
+.stage-step {
+  display: inline-block;
+  padding: 5px 12px;
+  border-radius: 99px;
+  font-size: 0.86rem;
+  font-weight: 800;
+  background: #eaf1f5;
+  color: var(--muted);
+}
+
+.stage-step.active {
+  background: var(--blue);
+  color: #ffffff;
+}
+
+.stage-step.done {
+  background: var(--ok-bg);
+  color: var(--ok-ink);
+}
+
+.stage-arrow {
+  color: var(--muted);
+  font-weight: 800;
+}
+
+.hl-word {
+  color: var(--blue);
+  background: #e5f3f8;
+  padding: 1px 6px;
+  border-radius: 6px;
+}
+
 @media (max-width: 600px) {
   .wrap {
     padding: 12px 12px 160px;

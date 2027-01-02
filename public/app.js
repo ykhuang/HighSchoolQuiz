@@ -10,6 +10,8 @@ let goalIndex = 0;
 let listeningExamMode = false;
 const EXAM_MAX_PLAYS = 2;
 let audioPlayState = {}; // idx -> { plays, inProgress, maxReached, label }
+let currentStagePhase = 0; // 0 = normal single-stage quiz, 1 = Stage 1, 2 = Stage 2
+let stage1Result = null; // { score, total, wrong, allResults }
 
 // Admin state
 let adminTab = 'publish'; // publish | manage | goals | records
@@ -204,10 +206,21 @@ function quizSummaryLabel(quiz) {
   const mcq = qs.filter((x) => Array.isArray(x.c) && x.c.length > 0).length;
   const fill = qs.length - mcq;
   const hasAudio = qs.some((x) => Boolean(x.audio));
-  const prefix = hasAudio ? '🎧 聽力｜' : '';
+  const isTwoStage = isTwoStageQuiz(qs);
+  const prefix = hasAudio ? '🎧 聽力｜' : isTwoStage ? '🪜 兩階段｜' : '';
   if (fill === 0) return `${prefix}${qs.length} 題選擇`;
   if (mcq === 0) return `${prefix}${qs.length} 題填空`;
   return `${prefix}${qs.length} 題（${mcq} 選擇 / ${fill} 填空）`;
+}
+
+function isTwoStageQuiz(qs) {
+  const s1 = qs.some((x) => Number(x.stage) === 1);
+  const s2 = qs.some((x) => Number(x.stage) === 2);
+  return s1 && s2;
+}
+
+function formatPromptHtml(str) {
+  return esc(str).replace(/\*\*(.+?)\*\*/g, '<strong class="hl-word">$1</strong>');
 }
 
 function renderQuizList() {
@@ -562,15 +575,88 @@ function renderQuestionMedia(x, i) {
   return out;
 }
 
-window.openQuiz = function (id, fromList = null) {
-  const pool = fromList || quizzes;
-  activeQuiz = pool.find((x) => x.id === id);
-  if (!activeQuiz) return;
+function renderQuestionCardsHtml(entries) {
+  return entries
+    .map(({ x, i }) => {
+      const isMcq = Array.isArray(x.c) && x.c.length > 0;
+      const body = isMcq
+        ? x.c
+            .map(
+              (v, optIdx) =>
+                `<label class="opt"><input type="radio" name="q${i}" value="${esc(v)}"><span><b>${String.fromCharCode(65 + optIdx)}.</b> ${esc(v)}</span></label>`
+            )
+            .join('')
+        : `<div style="margin:10px 0"><input type="text" name="q${i}" autocomplete="off" placeholder="請在此輸入答案" aria-label="第 ${i + 1} 題答案"></div>`;
+      return `<article class="card">${renderQuestionMedia(x, i)}<b>${i + 1}. ${formatPromptHtml(x.q)}</b>${body}</article>`;
+    })
+    .join('');
+}
+
+function gradeQuestionEntries(entries) {
+  const wrong = [];
+  const allResults = [];
+  let score = 0;
+
+  entries.forEach(({ x, i }) => {
+    const rad = document.querySelector(`input[type=radio][name=q${i}]:checked`)?.value;
+    const txt = document.querySelector(`input[type=text][name=q${i}]`)?.value?.trim();
+    const userAns = (rad !== undefined ? rad : txt || '').trim();
+    const ok = Boolean(userAns) && normalizeAnswer(userAns) === normalizeAnswer(x.a);
+    if (ok) score++;
+    else {
+      wrong.push({
+        number: i + 1,
+        question: x.q,
+        yourAnswer: userAns || '未作答',
+        answer: x.a,
+        explanation: x.e,
+      });
+    }
+    allResults.push({
+      number: i + 1,
+      ok,
+      yourAnswer: userAns || '未作答',
+      answer: x.a,
+      explanation: x.e,
+      script: x.script || '',
+    });
+  });
+
+  return { score, total: entries.length, wrong, allResults };
+}
+
+function renderQuizView() {
   const qs = getQuestions(activeQuiz);
+  const twoStage = isTwoStageQuiz(qs);
   const hasAudio = qs.some((x) => Boolean(x.audio));
-  listeningExamMode = false;
   const currentCode = learnerCode();
   const backLabel = activeQuizBackRoute === 'archive' ? '← 返回封存題庫' : '← 返回題卷入口';
+
+  const entries = qs
+    .map((x, i) => ({ x, i }))
+    .filter(({ x }) => {
+      if (!twoStage) return true;
+      return currentStagePhase === 2 ? Number(x.stage) === 2 : Number(x.stage) !== 2;
+    });
+
+  const stageBannerHtml = twoStage
+    ? `<div class="stage-bar">
+         <span class="stage-step ${currentStagePhase === 1 ? 'active' : 'done'}">1. 第一階段｜快速認識</span>
+         <span class="stage-arrow">→</span>
+         <span class="stage-step ${currentStagePhase === 2 ? 'active' : ''}">2. 第二階段｜進階實戰</span>
+       </div>
+       <p class="meta" style="margin:6px 0 0">${
+         currentStagePhase === 1
+           ? '先完成第一階段 10 題並立即查看批改結果；確認完單字意思後，再點擊下方按鈕進入第二階段（屆時會隱藏第一階段題目）。'
+           : `第一階段已隱藏（第一階段得分：${stage1Result ? stage1Result.score + '/' + stage1Result.total : '—'}）。請以打亂順序的進階英文語境完成第二階段 10 題！`
+       }</p>`
+    : '';
+
+  const submitBtnHtml = twoStage
+    ? currentStagePhase === 1
+      ? '<button type="button" id="submitStage1Btn" class="primary-blue" onclick="submitStage1()">送出第一階段並批改</button>'
+      : '<button type="button" id="submitQuizBtn" onclick="submitStage2()">送出第二階段並保存完整紀錄</button>'
+    : '<button type="button" id="submitQuizBtn" onclick="submitQuiz()">送出並保存紀錄</button>';
 
   document.querySelector('#app').innerHTML = `
     <button type="button" class="secondary" onclick="goBackFromQuiz()">${backLabel}</button>
@@ -585,6 +671,7 @@ window.openQuiz = function (id, fromList = null) {
         <summary>顯示出題範圍</summary>
         <p><b>出題範圍：</b>${esc(activeQuiz.scope || '未註明')}</p>
       </details>
+      ${stageBannerHtml}
       ${
         hasAudio
           ? `<div class="exam-toggle-box">
@@ -607,25 +694,171 @@ window.openQuiz = function (id, fromList = null) {
           : `<p class="meta">目前作答代號：<b>${esc(currentCode)}</b></p>`
       }
     </section>
-    ${qs
-      .map((x, i) => {
-        const isMcq = Array.isArray(x.c) && x.c.length > 0;
-        const body = isMcq
-          ? x.c
-              .map(
-                (v, optIdx) =>
-                  `<label class="opt"><input type="radio" name="q${i}" value="${esc(v)}"><span><b>${String.fromCharCode(65 + optIdx)}.</b> ${esc(v)}</span></label>`
-              )
-              .join('')
-          : `<div style="margin:10px 0"><input type="text" name="q${i}" autocomplete="off" placeholder="請在此輸入答案" aria-label="第 ${i + 1} 題答案"></div>`;
-        return `<article class="card">${renderQuestionMedia(x, i)}<b>${i + 1}. ${esc(x.q)}</b>${body}</article>`;
-      })
-      .join('')}
-    <button type="button" id="submitQuizBtn" onclick="submitQuiz()">送出並保存紀錄</button>
+    <div id="quizStageQuestions">${renderQuestionCardsHtml(entries)}</div>
+    ${submitBtnHtml}
     <section id="feedback"></section>
   `;
   if (hasAudio) bindAudioTrackers(qs);
   window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+window.openQuiz = function (id, fromList = null) {
+  const pool = fromList || quizzes;
+  activeQuiz = pool.find((x) => x.id === id);
+  if (!activeQuiz) return;
+  const qs = getQuestions(activeQuiz);
+  listeningExamMode = false;
+  stage1Result = null;
+  currentStagePhase = isTwoStageQuiz(qs) ? 1 : 0;
+  renderQuizView();
+};
+
+function ensureLearnerCodeForSubmit() {
+  let codeVal = learnerCode();
+  if (!codeVal) {
+    const inlineInput = document.querySelector('#inlineCode');
+    const inlineVal = (inlineInput?.value || '').trim();
+    if (!inlineVal) {
+      alert('請先輸入學習代號再送出作答。');
+      inlineInput?.focus();
+      return null;
+    }
+    localStorage.setItem('learnerCode', inlineVal);
+    codeVal = inlineVal;
+  }
+  return codeVal;
+}
+
+window.submitStage1 = function () {
+  const qs = getQuestions(activeQuiz);
+  const stage1Entries = qs.map((x, i) => ({ x, i })).filter(({ x }) => Number(x.stage) !== 2);
+  const res = gradeQuestionEntries(stage1Entries);
+  stage1Result = res;
+
+  // Preserve inline learner code if typed during Stage 1
+  const inlineVal = (document.querySelector('#inlineCode')?.value || '').trim();
+  if (inlineVal && !learnerCode()) {
+    localStorage.setItem('learnerCode', inlineVal);
+  }
+
+  // Lock Stage 1 inputs so user sees graded choices cleanly before moving on
+  document.querySelectorAll('#quizStageQuestions input').forEach((el) => {
+    el.disabled = true;
+  });
+  const btn = document.querySelector('#submitStage1Btn');
+  if (btn) btn.classList.add('hidden');
+
+  const wrongHtml = res.wrong
+    .map(
+      (w) => `
+        <div class="wrong-item">
+          <b>第 ${w.number} 題｜你的答案：</b>${esc(w.yourAnswer)}　<b>正解：</b>${esc(w.answer)}
+          ${w.explanation ? `<br><span class="meta">${esc(w.explanation)}</span>` : ''}
+        </div>`
+    )
+    .join('');
+
+  const allHtml = res.allResults
+    .map(
+      (r) => `
+        <div class="${r.ok ? 'correct-item' : 'wrong-item'}">
+          <b>第 ${r.number} 題（${r.ok ? '✓ 正確' : '✗ 錯誤'}）｜正解：</b>${esc(r.answer)}
+          ${r.explanation ? `<br><span class="meta">${esc(r.explanation)}</span>` : ''}
+        </div>`
+    )
+    .join('');
+
+  document.querySelector('#feedback').innerHTML = `
+    <div class="result">
+      <b>第一階段得分：${res.score} / ${res.total}</b>
+      <p>${res.wrong.length ? '先快速看過下方錯題與字義解析，準備好後點擊下方按鈕進入第二階段（第一階段題目與答案將會隱藏）。' : '第一階段全對！點擊下方按鈕進入打亂順序的第二階段進階實戰。'}</p>
+      ${wrongHtml}
+      <details style="margin-top:12px">
+        <summary>展開第一階段全部 ${res.total} 題字義與搭配</summary>
+        ${allHtml}
+      </details>
+      <button type="button" id="startStage2Btn" style="margin-top:16px" onclick="startStage2()">開始第二階段作答（隱藏第一階段）→</button>
+    </div>`;
+  document.querySelector('#feedback').scrollIntoView({ behavior: 'smooth', block: 'start' });
+};
+
+window.startStage2 = function () {
+  currentStagePhase = 2;
+  renderQuizView();
+};
+
+window.submitStage2 = async function () {
+  const codeVal = ensureLearnerCodeForSubmit();
+  if (!codeVal) return;
+
+  const btn = document.querySelector('#submitQuizBtn');
+  if (btn) btn.disabled = true;
+
+  const qs = getQuestions(activeQuiz);
+  const stage2Entries = qs.map((x, i) => ({ x, i })).filter(({ x }) => Number(x.stage) === 2);
+  const res2 = gradeQuestionEntries(stage2Entries);
+  const res1 = stage1Result || { score: 0, total: qs.length - res2.total, wrong: [], allResults: [] };
+
+  const totalScore = res1.score + res2.score;
+  const totalCount = res1.total + res2.total;
+  const combinedWrong = [...res1.wrong, ...res2.wrong];
+  const combinedAll = [...res1.allResults, ...res2.allResults];
+
+  try {
+    await api('/api/attempts', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        learnerCode: codeVal,
+        quizId: activeQuiz.id,
+        score: totalScore,
+        total: totalCount,
+        wrong: combinedWrong,
+        stageStats: {
+          stage1Score: res1.score,
+          stage1Total: res1.total,
+          stage2Score: res2.score,
+          stage2Total: res2.total,
+        },
+      }),
+    });
+
+    const wrong2Html = res2.wrong
+      .map(
+        (w) => `
+          <div class="wrong-item">
+            <b>第 ${w.number} 題｜你的答案：</b>${esc(w.yourAnswer)}　<b>正解：</b>${esc(w.answer)}
+            ${w.explanation ? `<br><span class="meta">${esc(w.explanation)}</span>` : ''}
+          </div>`
+      )
+      .join('');
+
+    const allHtml = combinedAll
+      .map(
+        (r) => `
+          <div class="${r.ok ? 'correct-item' : 'wrong-item'}">
+            <b>第 ${r.number} 題（${r.ok ? '✓ 正確' : '✗ 錯誤'}）｜正解：</b>${esc(r.answer)}
+            ${r.explanation ? `<br><span class="meta">${esc(r.explanation)}</span>` : ''}
+          </div>`
+      )
+      .join('');
+
+    document.querySelector('#feedback').innerHTML = `
+      <div class="result">
+        <b>兩階段總得分：${totalScore} / ${totalCount}</b>
+        <p class="meta" style="color:var(--ok-ink);font-weight:700">第一階段：${res1.score} / ${res1.total}　｜　第二階段：${res2.score} / ${res2.total}</p>
+        <p>${res2.wrong.length ? '第二階段錯題如下（已保存完整兩階段紀錄）：' : '第二階段全對！完整作答紀錄已保存。'}</p>
+        ${wrong2Html}
+        <details style="margin-top:12px">
+          <summary>展開兩階段全部 ${totalCount} 題解析</summary>
+          ${allHtml}
+        </details>
+      </div>`;
+  } catch (err) {
+    alert('保存作答紀錄失敗：' + err.message);
+  } finally {
+    if (btn) btn.disabled = false;
+  }
 };
 
 window.submitQuiz = async function () {
@@ -764,6 +997,11 @@ window.submitQuiz = async function () {
   }
 };
 
+function formatStageStatsLine(stats) {
+  if (!stats) return '';
+  return `<br><span class="meta">🪜 第一階段 ${stats.stage1Score}/${stats.stage1Total}｜第二階段 ${stats.stage2Score}/${stats.stage2Total}</span>`;
+}
+
 function formatAudioStatsLine(stats) {
   if (!stats || !Array.isArray(stats.tracks)) return '';
   const mode = stats.examMode ? '模擬考' : '練習';
@@ -784,7 +1022,7 @@ async function loadHistory() {
         ? rows
             .map(
               (x) =>
-                `<div class="record"><b>${esc(x.title)}</b>　${x.score}/${x.total}<br><span class="meta">${esc(x.submitted_at)}</span>${formatAudioStatsLine(x.audio_stats)}</div>`
+                `<div class="record"><b>${esc(x.title)}</b>　${x.score}/${x.total}<br><span class="meta">${esc(x.submitted_at)}</span>${formatStageStatsLine(x.stage_stats)}${formatAudioStatsLine(x.audio_stats)}</div>`
             )
             .join('')
         : '<p class="meta">尚無作答紀錄。</p>');
@@ -1712,7 +1950,7 @@ async function renderRecordsTab() {
           ? visible
               .map(
                 (x) =>
-                  `<div class="record"><b>${esc(x.learner_code)}：${esc(x.title)}：${esc(x.submitted_at)}</b><br><span class="meta">得分 ${x.score}/${x.total}</span>${formatAudioStatsLine(x.audio_stats)}</div>`
+                  `<div class="record"><b>${esc(x.learner_code)}：${esc(x.title)}：${esc(x.submitted_at)}</b><br><span class="meta">得分 ${x.score}/${x.total}</span>${formatStageStatsLine(x.stage_stats)}${formatAudioStatsLine(x.audio_stats)}</div>`
               )
               .join('') + pageLinks(recordPage, totalPages)
           : '<p class="meta">尚無符合條件的練習紀錄。</p>'
