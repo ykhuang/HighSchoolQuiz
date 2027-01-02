@@ -200,7 +200,11 @@ function quizSummaryLabel(quiz) {
   const qs = getQuestions(quiz);
   const mcq = qs.filter((x) => Array.isArray(x.c) && x.c.length > 0).length;
   const fill = qs.length - mcq;
-  return `${qs.length} 題（${mcq} 選擇 / ${fill} 填空）`;
+  const hasAudio = qs.some((x) => Boolean(x.audio));
+  const prefix = hasAudio ? '🎧 聽力｜' : '';
+  if (fill === 0) return `${prefix}${qs.length} 題選擇`;
+  if (mcq === 0) return `${prefix}${qs.length} 題填空`;
+  return `${prefix}${qs.length} 題（${mcq} 選擇 / ${fill} 填空）`;
 }
 
 function renderQuizList() {
@@ -306,6 +310,49 @@ window.goBackFromQuiz = function () {
   navigate(activeQuizBackRoute);
 };
 
+window.setAudioSpeed = function (idx, rate, btn) {
+  const audio = document.querySelector(`#qAudio_${idx}`);
+  if (audio) audio.playbackRate = rate;
+  const wrap = btn?.parentElement;
+  if (wrap) {
+    wrap.querySelectorAll('button').forEach((b) => b.classList.toggle('active', b === btn));
+  }
+};
+
+function renderQuestionMedia(x, i) {
+  let out = '';
+  if (x.section) {
+    out += `<div class="badges" style="margin-bottom:8px"><span class="tag section-badge">${esc(x.section)}</span></div>`;
+  }
+  if (x.image) {
+    out += `<figure class="q-media"><img src="${esc(x.image)}" alt="${esc(x.imageAlt || '題目圖片')}" loading="lazy"></figure>`;
+  }
+  if (x.table && Array.isArray(x.table.headers) && Array.isArray(x.table.rows)) {
+    out += `<div class="q-table-wrap"><table class="q-table">${
+      x.table.caption ? `<caption>${esc(x.table.caption)}</caption>` : ''
+    }<thead><tr>${x.table.headers.map((h) => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${x.table.rows
+      .map((r) => `<tr>${r.map((cell) => `<td>${esc(cell)}</td>`).join('')}</tr>`)
+      .join('')}</tbody></table></div>`;
+  }
+  if (x.audio) {
+    out += `
+      <div class="audio-box">
+        <div class="audio-top">
+          <span class="audio-label">🎧 聽力音檔${x.audioNote ? '｜' + esc(x.audioNote) : ''}</span>
+          <div class="speed-btns" role="group" aria-label="播放語速">
+            <button type="button" onclick="setAudioSpeed(${i}, 0.85, this)">0.85x</button>
+            <button type="button" class="active" onclick="setAudioSpeed(${i}, 1.0, this)">1.0x</button>
+            <button type="button" onclick="setAudioSpeed(${i}, 1.15, this)">1.15x</button>
+          </div>
+        </div>
+        <audio id="qAudio_${i}" controls preload="metadata" src="${esc(x.audio)}">您的瀏覽器不支援音訊播放。</audio>
+      </div>`;
+  } else if (x.audioNote) {
+    out += `<p class="meta" style="margin:4px 0 8px">🎧 ${esc(x.audioNote)}</p>`;
+  }
+  return out;
+}
+
 window.openQuiz = function (id, fromList = null) {
   const pool = fromList || quizzes;
   activeQuiz = pool.find((x) => x.id === id);
@@ -346,7 +393,7 @@ window.openQuiz = function (id, fromList = null) {
               )
               .join('')
           : `<div style="margin:10px 0"><input type="text" name="q${i}" autocomplete="off" placeholder="請在此輸入答案" aria-label="第 ${i + 1} 題答案"></div>`;
-        return `<article class="card"><b>${i + 1}. ${esc(x.q)}</b>${body}</article>`;
+        return `<article class="card">${renderQuestionMedia(x, i)}<b>${i + 1}. ${esc(x.q)}</b>${body}</article>`;
       })
       .join('')}
     <button type="button" id="submitQuizBtn" onclick="submitQuiz()">送出並保存紀錄</button>
@@ -398,6 +445,7 @@ window.submitQuiz = async function () {
       yourAnswer: userAns || '未作答',
       answer: x.a,
       explanation: x.e,
+      script: x.script || '',
     });
   });
 
@@ -415,13 +463,15 @@ window.submitQuiz = async function () {
     });
 
     const wrongHtml = wrong
-      .map(
-        (w) => `
+      .map((w) => {
+        const fullItem = allResults[w.number - 1];
+        return `
           <div class="wrong-item">
             <b>第 ${w.number} 題｜你的答案：</b>${esc(w.yourAnswer)}　<b>正解：</b>${esc(w.answer)}
             ${w.explanation ? `<br><span class="meta">${esc(w.explanation)}</span>` : ''}
-          </div>`
-      )
+            ${fullItem?.script ? `<div class="transcript"><b>聽力原文：</b>${esc(fullItem.script).replace(/\n/g, '<br>')}</div>` : ''}
+          </div>`;
+      })
       .join('');
 
     const allHtml = allResults
@@ -430,6 +480,7 @@ window.submitQuiz = async function () {
           <div class="${r.ok ? 'correct-item' : 'wrong-item'}">
             <b>第 ${r.number} 題（${r.ok ? '✓ 正確' : '✗ 錯誤'}）｜正解：</b>${esc(r.answer)}
             ${r.explanation ? `<br><span class="meta">${esc(r.explanation)}</span>` : ''}
+            ${r.script ? `<div class="transcript"><b>聽力原文：</b>${esc(r.script).replace(/\n/g, '<br>')}</div>` : ''}
           </div>`
       )
       .join('');
