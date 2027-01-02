@@ -7,6 +7,9 @@ let sortDir = 'new';
 let listSearch = '';
 let goals = [];
 let goalIndex = 0;
+let listeningExamMode = false;
+const EXAM_MAX_PLAYS = 2;
+let audioPlayState = {}; // idx -> { plays, inProgress, maxReached, label }
 
 // Admin state
 let adminTab = 'publish'; // publish | manage | goals | records
@@ -310,7 +313,203 @@ window.goBackFromQuiz = function () {
   navigate(activeQuizBackRoute);
 };
 
+function fmtTime(sec) {
+  if (!Number.isFinite(sec) || sec < 0) return '0:00';
+  const s = Math.floor(sec);
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}
+
+function getAudioTrackLabel(q, idx) {
+  return `第 ${idx + 1} 題${q.audioNote && q.audioNote.includes('共用') ? '（題組）' : ''}`;
+}
+
+function updateAudioBoxUI(idx) {
+  const st = audioPlayState[idx];
+  const box = document.querySelector(`#audioBox_${idx}`);
+  const audio = document.querySelector(`#qAudio_${idx}`);
+  if (!st || !box || !audio) return;
+
+  const badge = box.querySelector('.play-badge');
+  const speedWrap = box.querySelector('.speed-btns');
+  const examWrap = box.querySelector('.exam-player');
+  const examBtn = box.querySelector('.exam-play-btn');
+  const locked = listeningExamMode && !st.inProgress && st.plays >= EXAM_MAX_PLAYS;
+
+  if (badge) {
+    badge.classList.remove('over-limit', 'locked');
+    if (listeningExamMode) {
+      const remain = Math.max(0, EXAM_MAX_PLAYS - st.plays);
+      if (locked) {
+        badge.textContent = `🔒 已播 ${st.plays} / ${EXAM_MAX_PLAYS} 次（已達上限）`;
+        badge.classList.add('locked');
+      } else {
+        badge.textContent = `已播 ${st.plays} / ${EXAM_MAX_PLAYS} 次（剩餘 ${remain} 次）`;
+      }
+    } else {
+      badge.textContent = `已播放 ${st.plays} 次`;
+      if (st.plays > EXAM_MAX_PLAYS) badge.classList.add('over-limit');
+    }
+  }
+
+  if (listeningExamMode) {
+    audio.playbackRate = 1.0;
+    audio.classList.add('hidden');
+    if (speedWrap) speedWrap.classList.add('hidden');
+    if (examWrap) examWrap.classList.remove('hidden');
+    if (examBtn) {
+      examBtn.disabled = locked;
+      if (locked) {
+        examBtn.textContent = `🔒 已達模擬考上限（${EXAM_MAX_PLAYS} / ${EXAM_MAX_PLAYS} 次）`;
+      } else if (!audio.paused && !audio.ended) {
+        examBtn.textContent = `⏸ 暫停播放（第 ${st.plays} / ${EXAM_MAX_PLAYS} 次）`;
+      } else if (st.inProgress) {
+        examBtn.textContent = `▶ 繼續播放（第 ${st.plays} / ${EXAM_MAX_PLAYS} 次）`;
+      } else {
+        examBtn.textContent = `▶ 開始播放（第 ${st.plays + 1} / ${EXAM_MAX_PLAYS} 次）`;
+      }
+    }
+  } else {
+    audio.classList.remove('hidden');
+    if (speedWrap) speedWrap.classList.remove('hidden');
+    if (examWrap) examWrap.classList.add('hidden');
+  }
+}
+
+window.toggleExamPlay = function (idx) {
+  const st = audioPlayState[idx];
+  const audio = document.querySelector(`#qAudio_${idx}`);
+  if (!st || !audio) return;
+  if (!audio.paused && !audio.ended) {
+    audio.pause();
+    updateAudioBoxUI(idx);
+    return;
+  }
+  if (listeningExamMode && !st.inProgress && st.plays >= EXAM_MAX_PLAYS) {
+    updateAudioBoxUI(idx);
+    return;
+  }
+  // Pause any other playing audio first
+  Object.keys(audioPlayState).forEach((k) => {
+    if (Number(k) !== idx) {
+      const other = document.querySelector(`#qAudio_${k}`);
+      if (other && !other.paused) other.pause();
+    }
+  });
+  audio.playbackRate = 1.0;
+  audio.play().catch(() => {});
+};
+
+window.toggleListeningExamMode = function (checked) {
+  const anyPlayed = Object.values(audioPlayState).some((st) => st.plays > 0 || st.inProgress);
+  if (!checked && listeningExamMode && anyPlayed) {
+    if (!confirm('關閉模擬考模式將解除每段限播 2 次的限制，並改記為練習模式，確定嗎？')) {
+      const cb = document.querySelector('#examModeToggle');
+      if (cb) cb.checked = true;
+      return;
+    }
+  }
+  listeningExamMode = Boolean(checked);
+  const desc = document.querySelector('#examModeDesc');
+  const pill = document.querySelector('#examModePill');
+  if (pill) {
+    pill.textContent = listeningExamMode ? '模擬考模式（限播 2 次）' : '練習模式（不限次數）';
+    pill.className = 'tag ' + (listeningExamMode ? 'exam-pill' : 'subtle');
+  }
+  if (desc) {
+    desc.textContent = listeningExamMode
+      ? '已開啟模擬考限制：每段音檔最多播放 2 次、固定 1.0x 標準語速，且不可倒轉重聽。'
+      : '練習模式可自由重播與調整語速，系統仍會記錄每段音檔播放次數供交卷後檢視。';
+  }
+  Object.keys(audioPlayState).forEach((k) => {
+    const idx = Number(k);
+    const audio = document.querySelector(`#qAudio_${idx}`);
+    const st = audioPlayState[idx];
+    if (listeningExamMode && audio && !audio.paused && !st.inProgress && st.plays >= EXAM_MAX_PLAYS) {
+      audio.pause();
+    }
+    if (listeningExamMode && audio) {
+      audio.playbackRate = 1.0;
+    }
+    updateAudioBoxUI(idx);
+  });
+};
+
+function bindAudioTrackers(qs) {
+  audioPlayState = {};
+  qs.forEach((x, i) => {
+    if (!x.audio) return;
+    audioPlayState[i] = {
+      plays: 0,
+      inProgress: false,
+      maxReached: 0,
+      label: getAudioTrackLabel(x, i),
+    };
+    const audio = document.querySelector(`#qAudio_${i}`);
+    if (!audio) return;
+
+    const updateProgress = () => {
+      const box = document.querySelector(`#audioBox_${i}`);
+      if (!box) return;
+      const bar = box.querySelector('.exam-progress-fill');
+      const timeEl = box.querySelector('.exam-time');
+      const dur = audio.duration || 0;
+      const cur = audio.currentTime || 0;
+      if (bar) bar.style.width = dur > 0 ? Math.min(100, (cur / dur) * 100) + '%' : '0%';
+      if (timeEl) timeEl.textContent = `${fmtTime(cur)} / ${fmtTime(dur)}`;
+    };
+
+    audio.addEventListener('loadedmetadata', updateProgress);
+
+    audio.addEventListener('play', () => {
+      const st = audioPlayState[i];
+      if (listeningExamMode && !st.inProgress && st.plays >= EXAM_MAX_PLAYS) {
+        audio.pause();
+        audio.currentTime = 0;
+        updateAudioBoxUI(i);
+        return;
+      }
+      if (!st.inProgress) {
+        st.plays += 1;
+        st.inProgress = true;
+        st.maxReached = audio.currentTime || 0;
+      }
+      updateAudioBoxUI(i);
+    });
+
+    audio.addEventListener('pause', () => {
+      updateAudioBoxUI(i);
+    });
+
+    audio.addEventListener('timeupdate', () => {
+      const st = audioPlayState[i];
+      if (audio.currentTime > st.maxReached) st.maxReached = audio.currentTime;
+      updateProgress();
+    });
+
+    // Practice mode: if learner manually drags back to the beginning after listening > 3s, count as a replay
+    audio.addEventListener('seeked', () => {
+      const st = audioPlayState[i];
+      if (!listeningExamMode && st.inProgress && st.maxReached >= 3 && audio.currentTime < 1.0) {
+        st.plays += 1;
+        st.maxReached = 0;
+        updateAudioBoxUI(i);
+      }
+    });
+
+    audio.addEventListener('ended', () => {
+      const st = audioPlayState[i];
+      st.inProgress = false;
+      st.maxReached = 0;
+      updateProgress();
+      updateAudioBoxUI(i);
+    });
+
+    updateAudioBoxUI(i);
+  });
+}
+
 window.setAudioSpeed = function (idx, rate, btn) {
+  if (listeningExamMode) return;
   const audio = document.querySelector(`#qAudio_${idx}`);
   if (audio) audio.playbackRate = rate;
   const wrap = btn?.parentElement;
@@ -336,16 +535,26 @@ function renderQuestionMedia(x, i) {
   }
   if (x.audio) {
     out += `
-      <div class="audio-box">
+      <div class="audio-box" id="audioBox_${i}">
         <div class="audio-top">
           <span class="audio-label">🎧 聽力音檔${x.audioNote ? '｜' + esc(x.audioNote) : ''}</span>
-          <div class="speed-btns" role="group" aria-label="播放語速">
-            <button type="button" onclick="setAudioSpeed(${i}, 0.85, this)">0.85x</button>
-            <button type="button" class="active" onclick="setAudioSpeed(${i}, 1.0, this)">1.0x</button>
-            <button type="button" onclick="setAudioSpeed(${i}, 1.15, this)">1.15x</button>
+          <div class="audio-meta-right">
+            <span class="play-badge">已播放 0 次</span>
+            <div class="speed-btns" role="group" aria-label="播放語速">
+              <button type="button" onclick="setAudioSpeed(${i}, 0.85, this)">0.85x</button>
+              <button type="button" class="active" onclick="setAudioSpeed(${i}, 1.0, this)">1.0x</button>
+              <button type="button" onclick="setAudioSpeed(${i}, 1.15, this)">1.15x</button>
+            </div>
           </div>
         </div>
         <audio id="qAudio_${i}" controls preload="metadata" src="${esc(x.audio)}">您的瀏覽器不支援音訊播放。</audio>
+        <div class="exam-player hidden">
+          <button type="button" class="btn-inline primary-blue exam-play-btn" onclick="toggleExamPlay(${i})">▶ 開始播放（第 1 / ${EXAM_MAX_PLAYS} 次）</button>
+          <div class="exam-progress-wrap">
+            <div class="exam-progress"><div class="exam-progress-fill"></div></div>
+            <span class="exam-time meta">0:00 / 0:00</span>
+          </div>
+        </div>
       </div>`;
   } else if (x.audioNote) {
     out += `<p class="meta" style="margin:4px 0 8px">🎧 ${esc(x.audioNote)}</p>`;
@@ -358,6 +567,8 @@ window.openQuiz = function (id, fromList = null) {
   activeQuiz = pool.find((x) => x.id === id);
   if (!activeQuiz) return;
   const qs = getQuestions(activeQuiz);
+  const hasAudio = qs.some((x) => Boolean(x.audio));
+  listeningExamMode = false;
   const currentCode = learnerCode();
   const backLabel = activeQuizBackRoute === 'archive' ? '← 返回封存題庫' : '← 返回題卷入口';
 
@@ -374,6 +585,20 @@ window.openQuiz = function (id, fromList = null) {
         <summary>顯示出題範圍</summary>
         <p><b>出題範圍：</b>${esc(activeQuiz.scope || '未註明')}</p>
       </details>
+      ${
+        hasAudio
+          ? `<div class="exam-toggle-box">
+               <div class="exam-toggle-head">
+                 <label class="exam-toggle-label" for="examModeToggle">
+                   <input type="checkbox" id="examModeToggle" onchange="toggleListeningExamMode(this.checked)">
+                   <span>開啟模擬考模式（每段音檔限播 ${EXAM_MAX_PLAYS} 次）</span>
+                 </label>
+                 <span id="examModePill" class="tag subtle">練習模式（不限次數）</span>
+               </div>
+               <p id="examModeDesc" class="meta" style="margin:4px 0 0">練習模式可自由重播與調整語速，系統仍會記錄每段音檔播放次數供交卷後檢視。</p>
+             </div>`
+          : ''
+      }
       ${
         !currentCode
           ? `<div class="banner warn">尚未輸入學習代號；送出前請先在此輸入代號以保存紀錄：
@@ -399,6 +624,7 @@ window.openQuiz = function (id, fromList = null) {
     <button type="button" id="submitQuizBtn" onclick="submitQuiz()">送出並保存紀錄</button>
     <section id="feedback"></section>
   `;
+  if (hasAudio) bindAudioTrackers(qs);
   window.scrollTo({ top: 0, behavior: 'smooth' });
 };
 
@@ -449,6 +675,20 @@ window.submitQuiz = async function () {
     });
   });
 
+  const audioKeys = Object.keys(audioPlayState)
+    .map(Number)
+    .sort((a, b) => a - b);
+  const audioStats = audioKeys.length
+    ? {
+        examMode: listeningExamMode,
+        tracks: audioKeys.map((idx) => ({
+          index: idx + 1,
+          label: audioPlayState[idx].label,
+          plays: audioPlayState[idx].plays,
+        })),
+      }
+    : null;
+
   try {
     await api('/api/attempts', {
       method: 'POST',
@@ -459,8 +699,29 @@ window.submitQuiz = async function () {
         score,
         total: qs.length,
         wrong,
+        ...(audioStats ? { audioStats } : {}),
       }),
     });
+
+    const audioStatsHtml = audioStats
+      ? (() => {
+          const totalPlays = audioStats.tracks.reduce((s, t) => s + t.plays, 0);
+          const overTwo = audioStats.tracks.filter((t) => t.plays > EXAM_MAX_PLAYS).length;
+          return `
+            <div class="audio-stats-summary">
+              <b>🎧 聽力播放次數參考（${audioStats.examMode ? '模擬考模式｜限播 2 次' : '練習模式'}）</b>
+              <div class="meta">總播放 ${totalPlays} 次${overTwo ? `｜超過 2 次：${overTwo} 段（橘色標記處建議加強精聽）` : '｜全數音檔皆在 2 次以內完成！'}</div>
+              <div class="audio-stat-pills">
+                ${audioStats.tracks
+                  .map(
+                    (t) =>
+                      `<span class="play-badge ${t.plays > EXAM_MAX_PLAYS ? 'over-limit' : ''}">${esc(t.label)}：${t.plays} 次</span>`
+                  )
+                  .join('')}
+              </div>
+            </div>`;
+        })()
+      : '';
 
     const wrongHtml = wrong
       .map((w) => {
@@ -489,6 +750,7 @@ window.submitQuiz = async function () {
       <div class="result">
         <b>得分：${score} / ${qs.length}</b>
         <p>${wrong.length ? '錯題已保存，請查看下方訂正與解析（含題號）。' : '全對！作答紀錄已保存。'}</p>
+        ${audioStatsHtml}
         ${wrongHtml}
         <details style="margin-top:12px">
           <summary>展開全部 ${qs.length} 題解析</summary>
@@ -502,6 +764,14 @@ window.submitQuiz = async function () {
   }
 };
 
+function formatAudioStatsLine(stats) {
+  if (!stats || !Array.isArray(stats.tracks)) return '';
+  const mode = stats.examMode ? '模擬考' : '練習';
+  const over = stats.overTwoCount ? `｜超過 2 次：${stats.overTwoCount} 段` : '';
+  const detail = stats.tracks.map((t) => `${t.label}:${t.plays}次`).join('、');
+  return `<br><span class="meta">🎧 ${mode}｜共播 ${stats.totalPlays} 次${over}（${esc(detail)}）</span>`;
+}
+
 async function loadHistory() {
   const h = document.querySelector('#history');
   if (!h || !learnerCode()) return;
@@ -514,7 +784,7 @@ async function loadHistory() {
         ? rows
             .map(
               (x) =>
-                `<div class="record"><b>${esc(x.title)}</b>　${x.score}/${x.total}<br><span class="meta">${esc(x.submitted_at)}</span></div>`
+                `<div class="record"><b>${esc(x.title)}</b>　${x.score}/${x.total}<br><span class="meta">${esc(x.submitted_at)}</span>${formatAudioStatsLine(x.audio_stats)}</div>`
             )
             .join('')
         : '<p class="meta">尚無作答紀錄。</p>');
@@ -1442,7 +1712,7 @@ async function renderRecordsTab() {
           ? visible
               .map(
                 (x) =>
-                  `<div class="record"><b>${esc(x.learner_code)}：${esc(x.title)}：${esc(x.submitted_at)}</b><br><span class="meta">得分 ${x.score}/${x.total}</span></div>`
+                  `<div class="record"><b>${esc(x.learner_code)}：${esc(x.title)}：${esc(x.submitted_at)}</b><br><span class="meta">得分 ${x.score}/${x.total}</span>${formatAudioStatsLine(x.audio_stats)}</div>`
               )
               .join('') + pageLinks(recordPage, totalPages)
           : '<p class="meta">尚無符合條件的練習紀錄。</p>'

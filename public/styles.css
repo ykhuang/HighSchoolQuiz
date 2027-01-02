@@ -815,6 +815,123 @@ details summary {
   color: var(--ink);
 }
 
+.exam-toggle-box {
+  margin: 12px 0 8px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: #f4f9fc;
+  border: 1px solid #c3dce7;
+}
+
+.exam-toggle-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.exam-toggle-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  font-size: 0.96rem;
+  font-weight: 800;
+  color: var(--blue-dark);
+}
+
+.exam-toggle-label input[type="checkbox"] {
+  width: 19px;
+  height: 19px;
+  margin: 0;
+  accent-color: var(--orange);
+  cursor: pointer;
+}
+
+.tag.exam-pill {
+  background: #fde8de;
+  color: #a93f16;
+}
+
+.audio-meta-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.play-badge {
+  display: inline-block;
+  padding: 3px 9px;
+  border-radius: 99px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  background: #e1eff5;
+  color: var(--blue-dark);
+}
+
+.play-badge.over-limit {
+  background: #fff0db;
+  color: #9b4b00;
+}
+
+.play-badge.locked {
+  background: #f9e1de;
+  color: var(--danger);
+}
+
+.exam-player {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.exam-progress-wrap {
+  flex: 1;
+  min-width: 160px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.exam-progress {
+  flex: 1;
+  height: 8px;
+  border-radius: 99px;
+  background: #d7e6ed;
+  overflow: hidden;
+}
+
+.exam-progress-fill {
+  height: 100%;
+  width: 0%;
+  background: var(--blue);
+  transition: width 0.15s linear;
+}
+
+.exam-time {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.audio-stats-summary {
+  background: #ffffff;
+  border: 1px solid #bce4cb;
+  border-radius: 10px;
+  padding: 10px 12px;
+  margin: 10px 0;
+}
+
+.audio-stat-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
 @media (max-width: 600px) {
   .wrap {
     padding: 12px 12px 160px;

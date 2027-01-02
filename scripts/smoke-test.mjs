@@ -111,7 +111,7 @@ try {
   const fetchedOne = await fetch(`${base}/api/quizzes/exam3-test-smoke`).then((r) => r.json());
   assert.equal(fetchedOne.title, '測試發布題卷（已更新）');
 
-  // 7. Submit attempt and check completed=1
+  // 7. Submit attempt (with audioStats) and check completed=1 + persistence
   const attemptResp = await fetch(`${base}/api/attempts`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -121,9 +121,16 @@ try {
       score: 2,
       total: 2,
       wrong: [],
+      audioStats: {
+        examMode: true,
+        tracks: [{ index: 1, label: '第 1 題', plays: 2 }],
+      },
     }),
   });
   assert.equal(attemptResp.status, 201);
+  const attemptsList = await fetch(`${base}/api/attempts?code=smoke-tester`).then((r) => r.json());
+  assert.equal(attemptsList[0].audio_stats?.examMode, true);
+  assert.equal(attemptsList[0].audio_stats?.totalPlays, 2);
   const withCode = await fetch(`${base}/api/quizzes?code=smoke-tester`).then((r) => r.json());
   const tested = withCode.find((q) => q.id === 'exam3-test-smoke');
   assert.equal(tested.completed, 1);
